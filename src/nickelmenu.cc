@@ -7,6 +7,7 @@
 #include <QMetaProperty>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScopedValueRollback>
 #include <QString>
 #include <QUrl>
 #include <QWidget>
@@ -540,9 +541,14 @@ typedef struct {
 } nm_selmenu_argtransform_data_t;
 char *_nm_selmenu_argtransform(void *data, const char *arg);
 static void nm_selection_inject(SelectionMenuController *, SelectionMenuView *, nm_menu_location_t);
+static SelectionMenuController *searchMenuController;
 
 extern "C" __attribute__((visibility("default"))) void _nm_selection_search(SelectionMenuController *_this, bool full) {
-    SelectionMenuController_setupSearchOptions(_this, full);
+    {
+        QScopedValueRollback<SelectionMenuController *> guard(searchMenuController);
+        searchMenuController = _this;
+        SelectionMenuController_setupSearchOptions(_this, full);
+    }
     // Firmware 6 adds web search rows directly, bypassing the controller hook.
     if (!SelectionMenuController_lookupWikipedia && SelectionMenuController_menuView)
         nm_selection_inject(_this, SelectionMenuController_menuView(_this), NM_MENU_LOCATION(selection_search));
@@ -556,7 +562,7 @@ extern "C" __attribute__((visibility("default"))) void _nm_menu_hook3(SelectionM
     nm_menu_location_t loc;
     if (!strcmp(slot, "1showSearchOptions()")) //libnickel 4.20.14622 * _ZN23SelectionMenuController17showSearchOptionsEv
         loc = NM_MENU_LOCATION(selection);
-    else if (!strcmp(slot, "1onSearchInBook()")) //libnickel 4.20.14601 * _ZN23SelectionMenuController14onSearchInBookEv
+    else if (!strcmp(slot, "1onSearchInBook()") && searchMenuController != _this) //libnickel 4.20.14601 * _ZN23SelectionMenuController14onSearchInBookEv
         loc = NM_MENU_LOCATION(selection); // this one is shown instead if parental controls are enabled
     else if (!strcmp(slot, "2lookupWeb()")) //libnickel 4.20.14622 4.30.18838 _ZN23SelectionMenuController9lookupWebEv
         loc = NM_MENU_LOCATION(selection_search);
